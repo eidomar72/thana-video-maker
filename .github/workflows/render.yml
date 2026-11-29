@@ -40,7 +40,7 @@ jobs:
         if: steps.check.outputs.jobs == 'yes'
         run: |
           command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
-          python -m pip install --quiet pillow
+          python -m pip install --quiet pillow numpy
 
       - name: Make the videos
         if: steps.check.outputs.jobs == 'yes'
