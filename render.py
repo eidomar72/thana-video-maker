@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Thana Bullions video maker.
 
-Asks thanabullions.com for videos to make, renders each one from its recipe (pictures, how long
-each shows, how the camera moves over it, crossfades, music) and sends the MP4 back.
+Asks thanabullions.com for videos to make, renders each one from its recipe and sends the MP4 back.
+Two kinds of recipe:
+  template "spotlight"  the product is cut out of its photo and animated in a lit scene (motion.py)
+  scenes (the default)  slow camera moves over finished pictures, with crossfades
 
-Runs on GitHub Actions (see .github/workflows/render.yml). Needs Pillow and ffmpeg.
+Runs on GitHub Actions (see .github/workflows/render.yml). Needs Pillow, numpy and ffmpeg.
 
   python3 render.py --check          only ask whether there is anything to make (sets the step output)
   python3 render.py                  make every waiting video
@@ -161,16 +163,46 @@ def render(recipe, files, out_path, music_path=None):
     return written / fps
 
 
+def spotlight_recipe(job, fonts):
+    """The recipe as motion.render_spotlight wants it: local font files and colours as tuples."""
+    r = dict(job)
+    r['fonts'] = fonts
+    r['palette'] = {k: tuple(int(c) for c in v) for k, v in (job.get('palette') or {}).items()}
+    for k in ('bg', 'bg2', 'glow'):
+        if k not in r['palette']:
+            raise RuntimeError('the recipe has no colours')
+    return r
+
+
+def make_spotlight(job, work, music):
+    import motion
+    files = {'product': download(job['product'], os.path.join(work, 'product'))}
+    if job.get('logo'):
+        try:
+            files['logo'] = download(job['logo'], os.path.join(work, 'logo'))
+        except Exception as e:  # the end card works without it
+            log('  logo skipped:', e)
+    fonts = {}
+    for k in ('display', 'semi', 'med', 'bold'):
+        fonts[k] = download(job['fonts'][k], os.path.join(work, 'font-%s.ttf' % k))
+    out = os.path.join(work, 'video.mp4')
+    secs = motion.render_spotlight(spotlight_recipe(job, fonts), files, out, music)
+    return out, secs
+
+
 def make(job, work):
-    files = []
-    for i, sc in enumerate(job['scenes']):
-        files.append(download(sc['img'], os.path.join(work, 'scene%02d' % i)))
     music = None
     if job.get('music'):
         try:
             music = download(job['music'], os.path.join(work, 'music'))
         except Exception as e:  # music is a nice-to-have
             log('  music skipped:', e)
+    if job.get('template') == 'spotlight':
+        out, secs = make_spotlight(job, work, music)
+        return out, secs, bool(music)
+    files = []
+    for i, sc in enumerate(job['scenes']):
+        files.append(download(sc['img'], os.path.join(work, 'scene%02d' % i)))
     out = os.path.join(work, 'video.mp4')
     secs = render(job, files, out, music)
     return out, secs, bool(music)
@@ -181,8 +213,13 @@ def make(job, work):
 def main(argv):
     if len(argv) >= 4 and argv[1] == '--local':
         recipe = json.load(open(argv[2]))
-        files = [sc['img'] for sc in recipe['scenes']]
-        secs = render(recipe, files, argv[3], recipe.get('music') or None)
+        if recipe.get('template') == 'spotlight':
+            import motion
+            files = {'product': recipe['product'], 'logo': recipe.get('logo') or None}
+            secs = motion.render_spotlight(spotlight_recipe(recipe, recipe['fonts']), files, argv[3], recipe.get('music') or None)
+        else:
+            files = [sc['img'] for sc in recipe['scenes']]
+            secs = render(recipe, files, argv[3], recipe.get('music') or None)
         log('made %s (%.1f s, %d bytes)' % (argv[3], secs, os.path.getsize(argv[3])))
         return 0
     if not SITE or not KEY:
@@ -210,7 +247,7 @@ def main(argv):
         for job in jobs:
             jid = int(job.get('id', 0))
             label = 'test video' if jid == 0 else 'post #%d' % jid
-            log('making the video for', label, '(%d pictures)' % len(job.get('scenes', [])))
+            log('making the video for', label, '(spotlight)' if job.get('template') == 'spotlight' else '(%d pictures)' % len(job.get('scenes', [])))
             work = tempfile.mkdtemp(prefix='thana-')
             try:
                 t0 = time.time()

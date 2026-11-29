@@ -3,9 +3,16 @@
 Makes the reels and TikTok videos for [thanabullions.com](https://thanabullions.com).
 
 Every 10 minutes GitHub runs `render.py`, which asks the store whether a video is waiting. Each video
-comes with a recipe: the pictures in order, how long each one shows and how the camera moves over it.
-The script renders the video with smooth slow zooms and crossfades (Pillow and ffmpeg), adds the
-music if one is set, and sends the MP4 back to the store, where the autopilot posts it.
+comes with a recipe, and the script renders it, adds the music if one is set, and sends the MP4 back
+to the store, where the autopilot posts it.
+
+- **Spotlight** (`motion.py`), for product and sale posts: the product is cut out of its photo,
+  cleaned up so it looks sharp, and animated in a lit scene in its metal's colours: a turn into place
+  with a reflection and a light sweep, a slow close-up over the metal, the name sliding into place
+  (with the sale badge on sales) and an end card with the logo.
+- **Scenes**, for everything else: smooth slow zooms over finished pictures, with crossfades.
+
+Uses Pillow, numpy and ffmpeg.
 
 Setup (once):
 
